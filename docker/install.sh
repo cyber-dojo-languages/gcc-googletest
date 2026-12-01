@@ -2,9 +2,11 @@
 set -Eeu
 
 # Builds the newest GoogleTest release from its source, rather than the one
-# Debian's archive froze at its release. GitHub redirects releases/latest to
-# the newest release's tag, which is resolved here at build time so a
-# rebuild picks up the next release by itself.
+# Debian's archive froze at its release. The newest is resolved here at
+# build time, so a rebuild picks up the next release by itself, as the
+# highest vX.Y.Z tag. It is not GitHub's releases/latest, which names
+# whichever release was published last, so a patch to an older line would
+# win. git reads the tags without the API, which rate limits by IP.
 
 # Appends one test framework to the test_frameworks list the base image
 # wrote in /versions.json, keeping any entry an earlier image added. Stops
@@ -27,16 +29,17 @@ add_test_framework()
 }
 
 apt-get update
-apt-get install --yes cmake
+apt-get install --yes cmake git
 
-readonly LATEST_URL=$(curl --silent --fail --output /dev/null --write-out '%{redirect_url}' \
-  https://github.com/google/googletest/releases/latest)
-readonly GTEST_TAG="${LATEST_URL##*/}"
+readonly GTEST_TAG=$(git ls-remote --tags --refs https://github.com/google/googletest.git \
+  | sed --quiet 's|.*refs/tags/\(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' \
+  | sort --version-sort \
+  | tail -n 1)
 
-# An empty tag means the redirect could not be read or has changed shape,
+# An empty tag means the tags could not be read or have changed shape,
 # not that GoogleTest stopped releasing, so stop rather than build nothing.
 if [ -z "${GTEST_TAG}" ]; then
-  echo 'Found no GoogleTest release tag at github.com/google/googletest' >&2
+  echo 'Found no GoogleTest vX.Y.Z tag at github.com/google/googletest' >&2
   exit 1
 fi
 
